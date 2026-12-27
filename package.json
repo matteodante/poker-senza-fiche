@@ -1,9 +1,9 @@
 {
   "name": "poker-senza-fiche",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "description": "Tavolo da poker condiviso sui telefoni, per giocare con carte vere e senza fiche.",
   "type": "module",
   "engines": { "node": ">=22" },
-  "scripts": { "start": "python3 -m http.server 8000", "test": "node --test" }
+  "scripts": { "start": "node dev.mjs", "test": "node --test" }
 }

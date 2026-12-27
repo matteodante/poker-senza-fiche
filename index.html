@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="it"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; connect-src wss:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; connect-src wss://broker.hivemq.com:8884 wss://public.cloud.shiftr.io wss://broker.emqx.io:8084 wss://test.mosquitto.org:8081; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#17110d"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">
@@ -14,7 +14,7 @@ body{background:var(--room);color:var(--ink);font:17px/1.4 ui-rounded,"SF Pro Ro
 h1{font-size:34px;line-height:1.05;letter-spacing:-.02em}.top p{margin-top:8px;color:#d5ead9}
 .chips{display:flex;justify-content:center;margin-bottom:16px}
 .chips i{--c:#2b6bd3;width:46px;height:46px;border-radius:50%;margin:0 -5px;background:radial-gradient(circle,var(--c) 0 50%,#ffffffd9 51% 56%,transparent 57%),repeating-conic-gradient(var(--ink) 0 22deg,var(--c) 22deg 60deg);box-shadow:0 3px 0 #0007,0 6px 10px #0006}
-.chips i:nth-child(1){--c:#7b3fb5}.chips i:nth-child(3){--c:#cf3434}.chips i:nth-child(4){--c:#1d1d22}
+.chips i:nth-child(1){--c:#7b3fb5}.chips i:nth-child(3){--c:#cf3434}.chips i:nth-child(4){--c:#1d1d22}.chips i:nth-child(5){--c:#0f8b8d}
 main{max-width:480px;margin:auto;padding:26px 18px calc(40px + env(safe-area-inset-bottom))}
 h2{font-size:21px;margin-bottom:12px}section+section{margin-top:40px}
 label,legend{font-size:15px;color:var(--dim)}fieldset{border:0;padding:0;margin-bottom:18px}legend{margin-bottom:8px}
@@ -31,7 +31,7 @@ button:disabled{opacity:.5}:focus-visible{outline:3px solid var(--ink);outline-o
 .old small{display:block;color:var(--dim);font-size:14px}
 #msg{color:#ffab9e;margin-top:12px;min-height:24px}
 </style></head><body>
-<div class="top"><div class="chips"><i></i><i></i><i></i><i></i></div><h1>Poker senza fiche</h1><p>Le carte le mettete voi, le fiche le tiene il telefono.</p></div>
+<div class="top"><div class="chips"><i></i><i></i><i></i><i></i><i></i></div><h1>Poker senza fiche</h1><p>Le carte le mettete voi, le fiche le tiene il telefono.</p></div>
 <main>
 <section><h2>Nuovo tavolo</h2>
 <form id="f"><fieldset><legend>Chi gioca, in ordine di posto</legend><div id="names"></div><button type="button" id="more">Aggiungi giocatore</button></fieldset>
