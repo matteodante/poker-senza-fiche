@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#17110d"><link rel="icon" href="/icon.png"><link rel="apple-touch-icon" href="/icon.png">
+<meta property="og:title" content="Poker senza fiche"><meta property="og:description" content="Le carte le mettete voi, le fiche le tiene il telefono.">
+<title>Poker senza fiche</title>
+<style>
+:root{--room:#17110d;--felt:#1b6b4a;--ink:#fbf3e2;--dark:#1c1510;--dim:#c9bda9;--hot:#ffb02e}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{background:var(--room);color:var(--ink);font:17px/1.4 ui-rounded,"SF Pro Rounded",system-ui,sans-serif;-webkit-text-size-adjust:100%}
+.top{background:radial-gradient(ellipse at 50% 0,var(--felt),#0f4a33);border-bottom:14px solid #6b3f1f;border-radius:0 0 50% 50%/0 0 44px 44px;padding:calc(env(safe-area-inset-top) + 34px) 24px 40px;text-align:center}
+h1{font-size:34px;line-height:1.05;letter-spacing:-.02em}.top p{margin-top:8px;color:#d5ead9}
+.chips{display:flex;justify-content:center;margin-bottom:16px}
+.chips i{--c:#2b6bd3;width:46px;height:46px;border-radius:50%;margin:0 -5px;background:radial-gradient(circle,var(--c) 0 50%,#ffffffd9 51% 56%,transparent 57%),repeating-conic-gradient(var(--ink) 0 22deg,var(--c) 22deg 60deg);box-shadow:0 3px 0 #0007,0 6px 10px #0006}
+.chips i:nth-child(1){--c:#7b3fb5}.chips i:nth-child(3){--c:#cf3434}.chips i:nth-child(4){--c:#1d1d22}
+main{max-width:480px;margin:auto;padding:26px 18px calc(40px + env(safe-area-inset-bottom))}
+h2{font-size:21px;margin-bottom:12px}section+section{margin-top:40px}
+label,legend{font-size:15px;color:var(--dim)}fieldset{border:0;padding:0;margin-bottom:18px}legend{margin-bottom:8px}
+input,button{font:inherit;color:inherit;border:0;border-radius:14px;min-height:50px;touch-action:manipulation}
+input{background:#0c0805;padding:0 14px;width:100%;margin-bottom:8px}
+button{background:#46362a;font-weight:700;padding:0 12px;cursor:pointer}
+button:disabled{opacity:.5}:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.row{display:flex;gap:8px}.row button{flex:1;font-size:15px}
+[aria-pressed=true]{background:var(--ink);color:var(--dark)}
+.hot{background:var(--hot);color:var(--dark);width:100%;min-height:58px;font-size:18px}
+.old a{display:block;background:#2a2019;border-radius:14px;padding:12px 14px;color:inherit;text-decoration:none;margin-bottom:8px;overflow-wrap:anywhere}
+.old small{display:block;color:var(--dim);font-size:14px}
+#msg{color:#ffab9e;margin-top:12px;min-height:24px}
+</style></head><body>
+<div class="top"><div class="chips"><i></i><i></i><i></i><i></i></div><h1>Poker senza fiche</h1><p>Le carte le mettete voi, le fiche le tiene il telefono.</p></div>
+<main>
+<section><h2>Nuovo tavolo</h2>
+<form id="f"><fieldset><legend>Chi gioca, in ordine di posto (10 € a testa)</legend><div id="names"></div><button type="button" id="more">Aggiungi giocatore</button></fieldset>
+<fieldset><legend>Tipo di poker</legend><div class="row" id="modes"><button type="button" data-m="italiana">All’italiana</button><button type="button" data-m="teresina">Teresina</button><button type="button" data-m="texana">Texas Hold’em</button></div></fieldset>
+<button class="hot">Crea il tavolo</button><p id="msg" role="alert"></p></form></section>
+<section class="old" id="old" hidden><h2>I tuoi tavoli</h2><div id="list"></div></section>
+</main>
+<script>
+const $=q=>document.querySelector(q),read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+let mode='italiana';
+if(location.pathname!=='/')$('#msg').textContent='Questo tavolo non esiste: controlla il link, oppure creane uno nuovo.';
+function field(v=''){
+  const n=$('#names').children.length;if(n>=8)return;const i=document.createElement('input');
+  i.value=v;i.maxLength=18;i.autocomplete='off';i.placeholder=i.ariaLabel='Giocatore '+(n+1);$('#names').append(i);$('#more').hidden=n>=7;return i}
+const last=read('nomi',[]);(last.length>1?last:['','','','']).forEach(v=>field(v));
+$('#more').onclick=()=>field().focus();
+const pick=m=>{mode=m;document.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m))};
+$('#modes').onclick=e=>e.target.dataset.m&&pick(e.target.dataset.m);pick('italiana');
+$('#f').onsubmit=async e=>{
+  e.preventDefault();const names=[...$('#names').children].map(i=>i.value.trim()).filter(Boolean),b=$('.hot');
+  if(names.length<2){$('#msg').textContent='Scrivi almeno due nomi.';return}
+  b.disabled=true;
+  try{const r=await fetch('/api/tavoli',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({names,mode})}),j=await r.json();
+    if(!r.ok)throw Error(j.error);try{localStorage.setItem('nomi',JSON.stringify(names))}catch{}location.href='/t/'+j.code}
+  catch(x){$('#msg').textContent=x.message||'Non riesco a creare il tavolo.';b.disabled=false}};
+const old=read('tavoli',[]);
+if(old.length){$('#old').hidden=false;for(const t of old){const a=document.createElement('a'),s=document.createElement('small');a.href='/t/'+encodeURIComponent(t.code);a.textContent=t.names.join(', ');s.textContent='Ultima volta: '+new Date(t.t).toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'});a.append(s);$('#list').append(a)}}
+</script></body></html>
