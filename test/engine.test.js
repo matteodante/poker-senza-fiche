@@ -187,3 +187,45 @@ test('mazziere della prossima mano: di norma gira, ma si può scegliere e poi ri
   assert.equal(view(s).nextUp, 1); assert.throws(() => run(s, { type: 'dealer', id: 3 }));
   assert.equal(view(run(four(), { type: 'dealer', id: 2 })).nextUp, 2);
 });
+
+test('entrata, ricariche e puntate con taglie variabili (5/10/20/50 € e libero)', () => {
+  let s = newGame(['A', 'B', 'C'], 'italiana', { buyin: 2000 });
+  assert.deepEqual(stacks(s), [2000, 2000, 2000]);
+  assert.equal(view(s).players[0].spent, 2000);
+  assert.equal(view(s).players[0].net, 0);
+  s = run(s, { type: 'rebuy', id: 1, amount: 500 }, { type: 'rebuy', id: 2, amount: 5000 }, { type: 'rebuy', id: 3, amount: 1550 });
+  assert.deepEqual(stacks(s), [2500, 7000, 3550]);
+  assert.deepEqual(view(s).players.map(p => p.spent), [2500, 7000, 3550]);
+  assert.deepEqual(view(s).players.map(p => p.net), [0, 0, 0]);
+  s = run(s, { type: 'buyin', buyin: 5000 }, { type: 'add', name: 'D' }, { type: 'ante', ante: 200 });
+  assert.equal(s.players[3].stack, 5000); assert.equal(s.players[3].spent, 5000); assert.equal(s.ante, 200);
+  s = run(s, 'start', raise(1500), 'call', 'fold', 'fold', 'call', 'call', { type: 'award', winners: [[2]] });
+  assert.equal(view(s).players.reduce((t, p) => t + p.net, 0), 0);
+  assert.throws(() => run(s, { type: 'rebuy', id: 1, amount: 12 }));
+  assert.throws(() => run(s, { type: 'rebuy', id: 1, amount: 25 }));
+  assert.throws(() => newGame(['A', 'B'], 'italiana', { buyin: 12 }));
+  // Blinds alti supportati
+  const t = run(newGame(['A', 'B'], 'texana', { buyin: 5000 }), { type: 'blinds', sb: 200, bb: 500 });
+  assert.deepEqual([t.sb, t.bb], [200, 500]);
+});
+
+test('retrocompatibilità stati vecchi senza spent/buyin e rimozione mazziere senza saltare il turno', () => {
+  // Stato vecchio (solo buyins, senza spent né buyin)
+  const old = { players: [{ id: 1, name: 'A', stack: 1500, buyins: 2, wins: 0, out: false }, { id: 2, name: 'B', stack: 2500, buyins: 2, wins: 1, out: false }],
+    nextId: 3, dealer: 1, mode: 'italiana', ante: 25, sb: 25, bb: 50, handNo: 1, hand: null, last: null, log: [] };
+  const v = view(old);
+  assert.equal(old.players[0].spent, undefined); // view non muta l'input
+  assert.deepEqual(v.players.map(p => [p.spent, p.net]), [[2000, -500], [2000, 500]]);
+  const afterRebuy = apply(old, { type: 'rebuy', id: 1, amount: 2000 });
+  assert.equal(afterRebuy.players[0].spent, 4000); assert.equal(afterRebuy.players[0].stack, 3500);
+  // Rimozione del mazziere uscente dopo mano 1: il mazzo va a B (non salta a C)
+  let s = run(newGame(['A', 'B', 'C'], 'texana'), 'start', 'call', 'call', 'call', 'call', 'call', 'call', 'call', 'call', 'call', 'call', 'call', 'call', { type: 'award', winners: [[1, 2, 3]] });
+  // Tutti pari (1000) dopo mano 1, dealer era A(1), prossimo dovrebbe essere B(2)
+  assert.equal(s.dealer, 1); assert.equal(view(s).nextUp, 2);
+  s = run(s, { type: 'remove', id: 1 });
+  assert.equal(view(s).nextUp, 2);
+  assert.equal(run(s, 'start').dealer, 2);
+  // Dealer mancante non manda in crash view/upcoming
+  const broken = { ...s, dealer: 999 };
+  assert.equal(view(broken).nextUp, 3);
+});

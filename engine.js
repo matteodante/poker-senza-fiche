@@ -1,15 +1,22 @@
 // Motore di gioco: poker all'italiana (5 carte, invito, apertura, cambio), Teresina (1 coperta e 4 scoperte) e Texas Hold'em, senza limite. Tutti gli importi sono in centesimi.
-export const BUYIN = 1000; // 10 €
+export const BUYIN = 1000; // 10 € di default
+export const MAX_BUYIN = 100000; // 1.000 €
 export const UNIT = 5; // con fiche da 10 e 25 centesimi tutto torna a passi di 5
 const MINBET = 10; // la fiche più piccola
+const MIN_BUYIN = 50; // 0,50 €
 const ANTE = 25;
+const validAmount = (a, min = UNIT, max = MAX_BUYIN) => Number.isInteger(a) && a >= min && a % UNIT === 0 && a <= max;
 const eur = c => (c / 100).toLocaleString('it-IT', { minimumFractionDigits: c % 100 ? 2 : 0 }) + ' €';
 const italian = h => h.mode === 'italiana'; // le mani salvate prima di questa scelta erano texane
 const teresina = h => h.mode === 'teresina';
 const texan = h => !italian(h) && !teresina(h);
 const NAMES = { italiana: "all'italiana", teresina: 'a Teresina', texana: "a Texas Hold'em" };
 const lastStreet = h => italian(h) ? 1 : h.vela ? 4 : 3; // la vela si gira dopo il quarto giro e se ne gioca un quinto
-export const fixup = s => { s.mode ??= 'italiana'; s.ante ??= ANTE; s.vela ??= true; return s; };
+export const fixup = s => {
+  s.mode ??= 'italiana'; s.ante ??= ANTE; s.vela ??= true; s.buyin ??= BUYIN;
+  if (Array.isArray(s.players)) for (const p of s.players) p.spent ??= (p.buyins ?? 1) * BUYIN;
+  return s;
+};
 
 const fail = m => { throw new Error(m); };
 const sum = a => a.reduce((x, y) => x + y, 0);
@@ -19,11 +26,12 @@ const cleanName = n => {
   const name = String(n ?? '').trim().slice(0, 18);
   return name || fail('Scrivi un nome');
 };
-const seat = (id, name) => ({ id, name, stack: BUYIN, buyins: 1, wins: 0, out: false });
+const seat = (id, name, amount = BUYIN) => ({ id, name, stack: amount, spent: amount, buyins: 1, wins: 0, out: false });
 
-export function newGame(names, mode = 'italiana', { sb = 25, bb = 50, ante = ANTE, vela = true } = {}) {
-  return { players: names.map((n, i) => seat(i + 1, n)), nextId: names.length + 1,
-    dealer: 1, mode, vela, ante, sb, bb, handNo: 0, hand: null, last: null, log: [] };
+export function newGame(names, mode = 'italiana', { sb = 25, bb = 50, ante = ANTE, vela = true, buyin = BUYIN } = {}) {
+  if (!validAmount(buyin, MIN_BUYIN)) fail('Entrata non valida');
+  return { players: names.map((n, i) => seat(i + 1, n, buyin)), nextId: names.length + 1,
+    dealer: 1, mode, vela, buyin, ante, sb, bb, handNo: 0, hand: null, last: null, log: [] };
 }
 
 const live = h => h.order.filter(id => !h.folded[id]);
@@ -151,7 +159,7 @@ const canPlay = p => !p.out && p.stack > 0;
 function upcoming(s) {
   const chosen = s.players.find(p => p.id === s.nextDealer);
   if (chosen && canPlay(chosen)) return chosen.id;
-  const n = s.players.length, d = s.players.findIndex(p => p.id === s.dealer);
+  const n = s.players.length, d = Math.max(0, s.players.findIndex(p => p.id === s.dealer));
   for (let k = s.handNo ? 1 : 0; k <= n; k++) { const p = s.players[(d + k) % n]; if (canPlay(p)) return p.id; }
   return null;
 }
@@ -213,27 +221,31 @@ const actions = {
     });
     finish(s, h, chosen);
   },
-  rebuy(s, { id }) {
-    const p = P(s, id);
+  rebuy(s, { id, amount }) {
+    const p = P(s, id), amt = amount ?? s.buyin;
     if (s.hand && s.hand.order.includes(id) && !s.hand.folded[id]) fail(`${p.name} è in mano: ricarica a fine mano`);
-    p.stack += BUYIN; p.buyins++; p.out = false;
-    log(s, `${p.name} ricarica 10 €`);
+    if (!validAmount(amt, MIN_BUYIN)) fail('Importo ricarica non valido');
+    p.stack += amt; p.spent += amt; p.buyins++; p.out = false;
+    log(s, `${p.name} ricarica ${eur(amt)}`);
   },
-  add(s, { name }) {
+  add(s, { name, amount }) {
     noHand(s);
     if (s.players.length >= 8) fail('Massimo 8 giocatori');
-    const p = seat(s.nextId++, cleanName(name));
-    s.players.push(p); log(s, `${p.name} entra con 10 €`);
+    const amt = amount ?? s.buyin;
+    if (!validAmount(amt, MIN_BUYIN)) fail('Entrata non valida');
+    const p = seat(s.nextId++, cleanName(name), amt);
+    s.players.push(p); log(s, `${p.name} entra con ${eur(amt)}`);
   },
   rename(s, { id, name }) { P(s, id).name = cleanName(name); },
   sit(s, { id }) { noHand(s); const p = P(s, id); p.out = !p.out; log(s, `${p.name} ${p.out ? 'è in pausa' : 'torna a giocare'}`); },
   remove(s, { id }) {
     noHand(s);
     const p = P(s, id);
-    if (p.stack !== p.buyins * BUYIN) fail(`${p.name} ha vinto o perso fiche: può solo andare in pausa`);
+    if (p.stack !== p.spent) fail(`${p.name} ha vinto o perso fiche: può solo andare in pausa`);
     if (s.players.length <= 2) fail('Servono almeno due giocatori');
     const i = s.players.indexOf(p);
-    if (s.dealer === id) s.dealer = s.players[(i + 1) % s.players.length].id;
+    if (s.dealer === id) s.dealer = s.players[(i + (s.handNo ? s.players.length - 1 : 1)) % s.players.length].id;
+    if (s.nextDealer === id) delete s.nextDealer;
     s.players.splice(i, 1);
     if (s.last?.winners.some(w => w.id === id)) s.last = null;
     log(s, `${p.name} tolto dal tavolo`);
@@ -257,14 +269,19 @@ const actions = {
     s.mode = mode; log(s, `Si gioca ${NAMES[mode]}`);
   },
   vela(s, { on }) { noHand(s); s.vela = on === true; log(s, `Teresina ${s.vela ? 'con' : 'senza'} vela`); },
+  buyin(s, { buyin }) {
+    noHand(s);
+    if (!validAmount(buyin, MIN_BUYIN)) fail('Entrata non valida');
+    s.buyin = buyin; log(s, `Entrata predefinita ${eur(buyin)}`);
+  },
   ante(s, { ante }) {
     noHand(s);
-    if (!Number.isInteger(ante) || ante < UNIT || ante % UNIT || ante > BUYIN) fail('Invito non valido');
+    if (!validAmount(ante, UNIT, MAX_BUYIN)) fail('Invito non valido');
     s.ante = ante; log(s, `Invito ${eur(ante)}`);
   },
   blinds(s, { sb, bb }) {
     noHand(s);
-    if (![sb, bb].every(Number.isInteger) || sb < UNIT || sb % UNIT || bb % UNIT || bb < sb || bb > BUYIN) fail('Bui non validi');
+    if (!validAmount(sb, UNIT, MAX_BUYIN) || !validAmount(bb, sb, MAX_BUYIN)) fail('Bui non validi');
     s.sb = sb; s.bb = bb; log(s, `Bui ${eur(sb)} e ${eur(bb)}`);
   },
   reset(s) {
@@ -295,10 +312,14 @@ export function settle(nets) { // [{id, net}] -> pagamenti
 }
 
 export function view(s) {
-  s = fixup({ ...s });
+  const mode = s.mode ?? 'italiana', ante = s.ante ?? ANTE, vela = s.vela ?? true, buyin = s.buyin ?? BUYIN;
   const h = s.hand;
   // le fiche nel piatto contano ancora come proprie finché la mano non è chiusa
-  const players = s.players.map(p => ({ ...p, net: p.stack + (h?.total[p.id] ?? 0) - p.buyins * BUYIN }));
-  return { ...s, players, nextUp: h ? null : upcoming(s), legal: legal(s),
+  const players = s.players.map(p => {
+    const spent = p.spent ?? (p.buyins ?? 1) * BUYIN;
+    return { ...p, spent, net: p.stack + (h?.total[p.id] ?? 0) - spent };
+  });
+  const out = { ...s, mode, ante, vela, buyin, players };
+  return { ...out, nextUp: h ? null : upcoming(out), legal: legal(out),
     pot: h ? sum(Object.values(h.total)) : 0, pots: h?.showdown ? computePots(h) : [], payments: settle(players) };
 }

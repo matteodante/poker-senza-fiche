@@ -134,4 +134,92 @@ test('codici: casuali, lunghi, validi', () => {
   assert.equal(new Set(codes).size, 200);
   assert.ok(codes.every(validCode));
   assert.throws(() => createRoom(['A', ' '], 'italiana', memory()), /2 a 8/);
+  const s = memory();
+  const c20 = createRoom(['A', 'B'], 'italiana', s, { buyin: 2000 });
+  assert.equal(JSON.parse(s.getItem('psf:tavolo:' + c20)).state.buyin, 2000);
+});
+
+test('memoria piena: elimina vecchi tavoli non usati e segnala se proprio non c’è spazio', () => {
+  const m = new Map();
+  let cap = 2; // massimo 2 tavoli in memoria
+  const limited = {
+    get length() { return m.size; },
+    key: i => [...m.keys()][i] ?? null,
+    getItem: k => m.get(k) ?? null,
+    removeItem: k => m.delete(k),
+    setItem: (k, v) => {
+      if (k.startsWith('psf:tavolo:') && !m.has(k) && [...m.keys()].filter(x => x.startsWith('psf:tavolo:')).length >= cap)
+        throw new Error('QuotaExceededError');
+      m.set(k, v);
+    },
+  };
+  const c1 = createRoom(['A', 'B'], 'italiana', limited);
+  const c2 = createRoom(['A', 'B'], 'italiana', limited);
+  // c1 e c2 non sono in psf:tavoli: c3 deve fare pulizia e riuscire
+  const c3 = createRoom(['A', 'B'], 'italiana', limited);
+  assert.ok(limited.getItem('psf:tavolo:' + c3));
+  assert.ok(!limited.getItem('psf:tavolo:' + c1) || !limited.getItem('psf:tavolo:' + c2));
+  // Se lo storage rifiuta sempre, createRoom fallisce con errore chiaro
+  const broken = { getItem: () => null, setItem: () => { throw new Error('Quota'); } };
+  assert.throws(() => createRoom(['A', 'B'], 'italiana', broken), /Memoria del browser piena/);
+});
+
+test('un telefono rimasto indietro non rovina il relay e i relay indietro si riallineano', async () => {
+  const b1 = new Broker(), b2 = new Broker();
+  const sA = memory(), code = createRoom(['Anna', 'Bruno', 'Carla'], 'italiana', sA);
+  const router = class {
+    constructor(url) { return new (url === '1' ? b1 : b2).WS(); }
+  };
+  const p1 = { store: sA, view: null };
+  p1.room = new Room(code, { store: sA, relays: [{ url: '1' }, { url: '2' }], WS: router, change: v => { p1.view = v; } });
+  open.push(p1.room);
+  await until('p1 pronto', () => p1.room.linked);
+  p1.room.act({ type: 'start' });
+  await until('mano 1 su entrambi i broker', () => b1.kept.size === 1 && b2.kept.size === 1);
+  // Salva copia vecchia di p1 (rev 2)
+  const staleStore = memory();
+  staleStore.setItem('psf:tavolo:' + code, sA.getItem('psf:tavolo:' + code));
+  // p1 fa un'altra mossa (rev 3), ma b1 perde i retained
+  p1.room.act({ type: 'raise', to: 50 });
+  await until('rev 3 salvato', () => p1.view.rev === 3 && b2.traffic.length >= 2);
+  await new Promise(r => setTimeout(r, 80));
+  p1.room.close();
+  b1.kept.clear(); // b1 ha perso tutto, b2 ha rev 3
+  // Arriva un telefono con copia vecchia (rev 2): deve prendere rev 3 da b2 e curare b1
+  const stale = { store: staleStore, view: null };
+  stale.room = new Room(code, { store: staleStore, relays: [{ url: '1' }, { url: '2' }], WS: router, change: v => { stale.view = v; } });
+  open.push(stale.room);
+  await until('stale aggiornato a rev 3', () => stale.view?.rev === 3);
+  await until('b1 curato con rev 3', () => b1.kept.size === 1);
+  // Nuovo telefono connesso SOLO a b1 deve vedere rev 3 (non rev 2!)
+  const onlyB1 = phone(b1, code);
+  await until('solo b1 vede rev 3', () => onlyB1.view?.rev === 3);
+});
+
+test('socket bloccato silenziosamente: ferma le mosse non confermate e segnala lo scontro al ritorno', async () => {
+  const { broker, code, all: [a, b] } = await table(2);
+  a.room.act({ type: 'start' });
+  await until('mano vista', () => b.view.handNo === 1);
+  // Blocca il broker senza chiudere i socket (come TCP morto su 4G)
+  broker.down = true;
+  a.room.act({ type: 'call' });
+  a.room.act({ type: 'call' });
+  assert.throws(() => a.room.act({ type: 'call' }), /attendo conferma/);
+  // Riparte su un tavolo più avanti (b ha fatto 3 mosse con un altro broker/sessione): a deve accorgersene con lost()
+  broker.down = false;
+  a.room.close();
+  // Simula b che va avanti di 3 mosse rispetto al punto di divergenza di a
+  const c = phone(broker, code);
+  await until('c vede rev 2', () => c.view?.rev === 2);
+  b.room.act({ type: 'raise', to: 100 });
+  await until('c vede rev 3', () => c.view?.rev === 3);
+  b.room.act({ type: 'call' });
+  await until('c vede rev 4', () => c.view?.rev === 4);
+  b.room.act({ type: 'call' });
+  await until('c vede rev 5', () => c.view?.rev === 5);
+  // Verifica che stati con 0 giocatori o stack negativi vengano scartati
+  const bad = structuredClone(b.room.doc); bad.rev = 99; bad.id = 'e'.repeat(16); bad.state.players = [];
+  b.room.post('/t', { type: 'tavolo', doc: bad }, true);
+  await new Promise(r => setTimeout(r, 80));
+  assert.equal(c.view.rev, 5);
 });

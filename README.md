@@ -5,7 +5,8 @@
 Le carte le mettete voi, le fiche le tiene il telefono. Crei un tavolo, mandi il link e tutti vedono lo stesso tavolo in tempo reale. Niente account, niente da installare, nessun computer da lasciare acceso.
 
 - Poker all'italiana, Teresina con vela, Texas Hold'em. Si può cambiare gioco senza azzerare i conti.
-- Fiche da 10c, 25c, 50c e 1 €. Entrata e ricariche da 10 €.
+- Fiche da 10c, 25c, 50c, 1 € e 5 €, più puntate personalizzate (`Altro €`, ½ piatto, piatto, all-in).
+- Entrata iniziale e ricariche a scelta (5 €, 10 €, 20 €, 50 € o importo libero).
 - Piatto, piatti laterali, all-in, conti di ognuno, chi deve dare quanto a chi, annulla.
 - Quanti tavoli vuoi, ognuno con il suo link.
 

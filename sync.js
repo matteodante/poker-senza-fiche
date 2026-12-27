@@ -9,7 +9,7 @@ export const RELAYS = [ // basta che ne funzioni uno
   { url: 'wss://broker.emqx.io:8084/mqtt' },
   { url: 'wss://test.mosquitto.org:8081/mqtt' },
 ];
-const UNDO = 60, SETTLE = 1200, HELLO = 15000, SILENT = 40000, ECHO = 6000, GONE = 45000;
+const UNDO = 60, SETTLE = 1200, HEAL = 1800, HELLO = 15000, SILENT = 40000, ECHO = 6000, GONE = 45000, UNACK_MS = 2500;
 const enc = new TextEncoder(), dec = new TextDecoder();
 export const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
 
@@ -54,7 +54,7 @@ class Relay {
   }
   close() {
     clearTimeout(this.dial); clearTimeout(this.settle); clearTimeout(this.again);
-    const ws = this.ws; this.ws = null; this.up = this.ready = false;
+    const ws = this.ws; this.ws = null; this.up = this.ready = false; this.top = null;
     try { ws?.close(); } catch {}
   }
   retry() { this.close(); this.on.down(); this.again = setTimeout(() => this.open(), this.wait); this.wait = Math.min(this.wait * 2, 15000); }
@@ -90,36 +90,77 @@ function clean(v, key = '', depth = 0) { // testo libero solo nei nomi e nel reg
   if (Array.isArray(v)) return v.length <= 100 && v.every(x => clean(x, key, depth + 1));
   return Object.entries(v).every(([k, x]) => /^\w{1,20}$/.test(k) && clean(x, k, depth + 1));
 }
-const validState = s => { try { return Array.isArray(s?.players) && s.players.length <= 8 && Array.isArray(s.log) && clean(s) && !!view(s); } catch { return false; } };
+const validState = s => {
+  try {
+    return Array.isArray(s?.players) && s.players.length >= 2 && s.players.length <= 8
+      && s.players.every(p => nat(p?.id, 1e6) && nat(p?.stack, 1e9))
+      && Array.isArray(s.log) && clean(s) && !!view(s);
+  } catch { return false; }
+};
 const validDoc = d => d && nat(d.rev, 1e9) && /^[0-9a-f]{16}$/.test(d.id) && Array.isArray(d.history) && d.history.length <= UNDO && validState(d.state) && d.history.every(validState);
-const validDraft = d => d && nat(d.add, 1e6) && nat(d.step, 9) && Array.isArray(d.wins) && d.wins.length < 10 &&
-  d.wins.every(w => Array.isArray(w) && w.length < 10 && w.every(id => nat(id, 1e4)));
+const validDraft = d => d && nat(d.add, 1e7) && nat(d.step, 9) && Array.isArray(d.wins) && d.wins.length < 10 &&
+  d.wins.every(w => Array.isArray(w) && w.length < 10 && w.every(id => nat(id, 1e6)));
 
 /* ---------- tavolo ---------- */
 // Se due telefoni giocano nello stesso istante vale per tutti la stessa copia: numero più alto, poi id più alto.
 const newer = (a, b) => !b || a.rev > b.rev || (a.rev === b.rev && a.id > b.id);
-const save = (store, code, doc) => { try { store.setItem('psf:tavolo:' + code, JSON.stringify(doc)); } catch {} };
+function pruneStorage(store, keepCode, force = false) {
+  if (typeof store?.key !== 'function' || typeof store?.removeItem !== 'function') return false;
+  let listed = [];
+  try { listed = JSON.parse(store.getItem('psf:tavoli')) ?? []; } catch {}
+  const keep = new Set(listed.map(t => t?.code).filter(Boolean));
+  if (keepCode) keep.add(keepCode);
+  let freed = false;
+  for (let i = store.length - 1; i >= 0; i--) {
+    const k = store.key(i);
+    if (!k) continue;
+    const m = k.match(/^psf:(?:tavolo|io):(.+)$/);
+    if (m && !keep.has(m[1])) { store.removeItem(k); freed = true; }
+  }
+  if (!freed && force) {
+    for (let i = listed.length - 1; i >= 0; i--) {
+      const c = listed[i]?.code;
+      if (c && c !== keepCode) {
+        store.removeItem('psf:tavolo:' + c); store.removeItem('psf:io:' + c);
+        listed.splice(i, 1);
+        try { store.setItem('psf:tavoli', JSON.stringify(listed)); } catch {}
+        return true;
+      }
+    }
+  }
+  return freed;
+}
+function save(store, code, doc) {
+  const raw = JSON.stringify(doc);
+  for (let tries = 0; tries < 14; tries++) {
+    try { store.setItem('psf:tavolo:' + code, raw); return true; }
+    catch { if (!pruneStorage(store, code, tries > 0)) return false; }
+  }
+  return false;
+}
 export const validCode = c => /^[\w-]{22}$/.test(c);
 
-export function createRoom(names, mode, store = localStorage) {
+export function createRoom(names, mode, store = localStorage, opts = {}) {
   const list = names.map(n => String(n ?? '').trim().slice(0, 18)).filter(Boolean);
   if (list.length < 2 || list.length > 8) throw new Error('Servono da 2 a 8 giocatori');
   const code = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replace(/\+/g, '-').replace(/\//g, '_').slice(0, 22);
-  save(store, code, { rev: 1, id: uid(), state: newGame(list, mode), history: [] });
+  pruneStorage(store, code, false);
+  if (!save(store, code, { rev: 1, id: uid(), state: newGame(list, mode, opts), history: [] }))
+    throw new Error('Memoria del browser piena: libera spazio e riprova');
   return code;
 }
 
 export class Room {
   // change(vista): il tavolo da mostrare. lost(): due hanno giocato insieme e la mossa di questo telefono non vale.
   constructor(code, { change, lost = () => {}, by = uid(), store = localStorage, relays = RELAYS, WS = globalThis.WebSocket }) {
-    Object.assign(this, { code, change, lost, store, by, n: Date.now(), doc: null, draft: null, mine: null, relays: [] });
+    Object.assign(this, { code, change, lost, store, by, n: Date.now(), doc: null, draft: null, mine: null, pending: 0, unacked: 0, relays: [] });
     this.seen = new Map(); this.counts = new Map();
     this.inbox = this.outbox = Promise.resolve();
     try { const d = JSON.parse(store.getItem('psf:tavolo:' + code)); if (validDoc(d)) this.doc = d; } catch {}
     this.start = secrets(code).then(({ key, topic }) => {
       this.key = key; this.topic = topic;
       const on = { ready: r => this.ready(r), down: () => this.emit(),
-        data: data => { this.inbox = this.inbox.then(() => unseal(key, data)).then(m => this.receive(m)).catch(() => {}); } };
+        data: (data, r) => { this.inbox = this.inbox.then(() => unseal(key, data)).then(m => this.receive(m, r)).catch(() => {}); } };
       this.relays = relays.map(r => new Relay(r, [topic + '/t', topic + '/m'], on, WS));
       this.timer = setInterval(() => this.tick(), HELLO);
     });
@@ -130,8 +171,23 @@ export class Room {
     const { rev, id, state, history } = this.doc;
     this.change({ rev, id, draft: this.draft, online: 1 + this.seen.size, linked: this.linked, canUndo: history.length > 0, ...view(state) }, this);
   }
+  scheduleHeal(delay = 250 + Math.random() * 500) {
+    clearTimeout(this.heal);
+    this.heal = setTimeout(() => {
+      if (!this.doc) return;
+      for (const r of this.relays) if (r.ready && (!r.top || newer(this.doc, r.top))) this.publish(r);
+    }, delay);
+  }
   ready(relay) { // a questo punto la copia conservata dal relay, se c'era, è già arrivata
-    this.inbox = this.inbox.then(() => { relay.ready = true; if (this.doc) this.publish(relay); this.hello(); this.emit(); });
+    this.inbox = this.inbox.then(() => {
+      relay.ready = true;
+      if (this.doc && (!relay.top || newer(this.doc, relay.top))) {
+        // Se altri relay stanno ancora arrivando, aspetta un attimo prima di scrivere il retained con una copia magari vecchia
+        if (this.relays.some(r => !r.ready && r.ws)) this.scheduleHeal(HEAL);
+        else this.publish(relay);
+      }
+      this.hello(); this.emit();
+    });
   }
   post(kind, msg, keep, only) {
     this.outbox = this.outbox.then(() => seal(this.key, msg)).then(data => { for (const r of only ? [only] : this.relays) r.send(this.topic + kind, data, keep); }).catch(() => {});
@@ -144,15 +200,22 @@ export class Room {
     this.hello(); this.emit();
   }
   wake() { for (const r of this.relays) { r.wait = 1000; r.open(); } this.emit(); } // dopo una pausa le connessioni sembrano vive ma non lo sono
-  close() { clearInterval(this.timer); clearTimeout(this.echo); clearTimeout(this.answer); for (const r of this.relays) r.close(); }
+  close() { clearInterval(this.timer); clearTimeout(this.echo); clearTimeout(this.answer); clearTimeout(this.heal); for (const r of this.relays) r.close(); }
 
-  receive(m) {
+  receive(m, relay) {
     if (m?.type === 'tavolo') {
-      if (this.doc && m.doc?.id === this.doc.id) clearTimeout(this.echo);
-      if (!m.doc || !newer(m.doc, this.doc) || !validDoc(m.doc)) return;
-      const clash = this.mine === this.doc?.id && m.doc.rev === this.doc?.rev && JSON.stringify(m.doc.state) !== JSON.stringify(this.doc.state);
+      if (!m.doc || !validDoc(m.doc)) return;
+      if (relay) relay.top = { rev: m.doc.rev, id: m.doc.id };
+      if (this.doc && m.doc.id === this.doc.id) { clearTimeout(this.echo); this.pending = 0; this.unacked = 0; }
+      if (!newer(m.doc, this.doc)) {
+        if (this.doc && relay?.ready && newer(this.doc, m.doc)) this.scheduleHeal();
+        return;
+      }
+      const clash = this.mine === this.doc?.id && (m.doc.rev === this.doc?.rev || !!this.pending) && JSON.stringify(m.doc.state) !== JSON.stringify(this.doc.state);
       clearTimeout(this.echo); clearTimeout(this.answer);
+      this.pending = 0; this.unacked = 0;
       this.adopt(m.doc);
+      if (this.relays.some(r => r !== relay && r.ready && (!r.top || newer(this.doc, r.top)))) this.scheduleHeal();
       if (clash) this.lost();
       return;
     }
@@ -174,11 +237,17 @@ export class Room {
   share(draft) { this.post('/m', { type: 'bozza', by: this.by, n: ++this.n, id: this.doc.id, draft }); }
   act(action) {
     if (!this.doc || !this.linked) throw new Error('Collegamento perso: riprova tra un attimo');
+    if (this.pending && (Date.now() - this.pending > UNACK_MS || this.unacked >= 2)) {
+      if (Date.now() - this.pending > 4000) this.wake();
+      throw new Error('Collegamento lento o perso: attendo conferma');
+    }
     const { rev, state, history } = this.doc;
     if (action.type === 'undo' && !history.length) throw new Error('Niente da annullare');
     const next = action.type === 'undo' ? { state: history.at(-1), history: history.slice(0, -1) }
       : { state: apply(state, action), history: [...history, state].slice(-UNDO) };
     this.mine = uid();
+    if (!this.pending) this.pending = Date.now();
+    this.unacked++;
     this.adopt({ rev: rev + 1, id: this.mine, ...next });
     this.publish();
     clearTimeout(this.echo);
