@@ -4,6 +4,6 @@
   "private": true,
   "description": "Tavolo da poker condiviso sui telefoni, per giocare con carte vere e senza fiche.",
   "type": "module",
-  "engines": { "node": ">=20" },
-  "scripts": { "start": "node server.js", "gioca": "node gioca.js", "test": "node --test" }
+  "engines": { "node": ">=22" },
+  "scripts": { "start": "python3 -m http.server 8000", "test": "node --test" }
 }

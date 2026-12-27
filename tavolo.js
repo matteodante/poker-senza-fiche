@@ -1,147 +1,45 @@
-<!doctype html>
-<html lang="it"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#17110d"><meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Poker">
-<link rel="apple-touch-icon" href="/icon.png"><link rel="icon" href="/icon.png">
-<meta property="og:title" content="Tavolo da poker"><meta property="og:description" content="Apri il link e siediti: vediamo tutti lo stesso tavolo.">
-<title>Poker</title>
-<style>
-:root{--room:#17110d;--felt:#1b6b4a;--felt2:#0f4a33;--ink:#fbf3e2;--dark:#1c1510;--dim:#c9bda9;--hot:#ffb02e;--up:#8df0b8;--down:#ffab9e;--c25:#2b6bd3;--c50:#cf3434;--c100:#1d1d22;--c10:#7b3fb5}
-*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
-html,body{height:100%;overflow:hidden;overscroll-behavior:none}
-body{background:var(--room);color:var(--ink);font:16px/1.25 ui-rounded,"SF Pro Rounded",system-ui,sans-serif;font-variant-numeric:tabular-nums;-webkit-text-size-adjust:100%;-webkit-user-select:none;user-select:none}
-button,input{font:inherit;color:inherit;touch-action:manipulation}
-button{border:0;border-radius:14px;background:#46362a;min-height:50px;padding:0 10px;font-weight:700;cursor:pointer}
-button:disabled{opacity:.45}
-:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
-#probe{position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-#stage{position:fixed;left:50%;transform:translateX(-50%)}
-#table{position:absolute;left:0;top:0}
-#rail{position:absolute;inset:24px;border-radius:128px;background:linear-gradient(145deg,#8a5630,#5a3318 45%,#74451f);box-shadow:0 10px 40px #000a,inset 0 2px 1px #ffffff40}
-#rail::after{content:"";position:absolute;inset:20px;border-radius:108px;background:radial-gradient(ellipse at center,var(--felt),var(--felt2));box-shadow:inset 0 0 26px #0009,0 0 0 2px #0005}
-.corner{position:absolute;z-index:3;min-height:44px;width:66px;padding:0;font-size:14px;background:none;color:var(--dim)}
-/* posti */
-.seat{position:absolute;height:64px;margin:0;display:block;padding:7px 11px;border-radius:18px;background:var(--dark);box-shadow:0 0 0 2px #ffffff26,0 4px 12px #0008;z-index:2;text-align:left;font-weight:600;line-height:1.15;transform:translate(-50%,-50%)}
-.seat>span{display:block;white-space:nowrap}
-.seat .name{font-size:14px;color:var(--dim);overflow:hidden;text-overflow:ellipsis}
-.seat .has{font-size:19px;font-weight:800}
-.seat .net{font-size:13px;font-weight:700}.up{color:var(--up)}.down{color:var(--down)}
-.seat.turn{background:var(--ink);color:var(--dark);box-shadow:0 0 0 4px var(--hot),0 0 34px 6px #ffb02e99}
-.seat.turn .name{color:#5b4c3c}.seat.turn .net{color:#5b4c3c}
-.seat.gone>span{opacity:.4}
-.seat{touch-action:none;-webkit-touch-callout:none;cursor:grab}
-.seat.drag{z-index:6;background:var(--ink);color:var(--dark);box-shadow:0 0 0 3px var(--hot),0 16px 34px #000c;pointer-events:none}.seat.drag .name,.seat.drag .net{color:#5b4c3c}
-.seat.drop{transition:transform .18s;box-shadow:0 0 0 2px var(--hot)}.seat.over{background:var(--hot);color:var(--dark);box-shadow:0 0 0 4px var(--ink)}.seat.over .name,.seat.over .net{color:var(--dark)}
-.seat.can{box-shadow:0 0 0 3px var(--hot)}.seat.won{background:var(--hot);color:var(--dark)}.seat.won .name,.seat.won .net{color:var(--dark)}
-.seat .d{position:absolute;right:-5px;top:-9px;width:26px;height:26px;border-radius:50%;background:var(--ink);color:var(--dark);display:grid;place-items:center;font-size:14px;font-weight:800;box-shadow:0 2px 0 #b9ad98}
-.seat .bet{position:absolute;left:50%;bottom:-19px;transform:translateX(-50%);display:flex;align-items:center;gap:4px;background:#06301f;color:var(--ink);border-radius:99px;padding:2px 9px 2px 3px;font-weight:800;font-size:15px;opacity:1}
-.bet i+i{margin-left:-17px}
-.re{position:absolute;left:50%;bottom:-26px;transform:translateX(-50%);background:var(--hot);color:var(--dark);min-height:38px;border-radius:19px;font-size:15px;white-space:nowrap;padding:0 14px}
-.re::after{content:"";position:absolute;inset:-4px}
-.seat.low .bet{bottom:auto;top:-19px}.seat.low .re{bottom:auto;top:-28px}
-/* fiche */
-.chip{--c:var(--c25);--d:24px;display:block;flex:none;width:var(--d);height:var(--d);border-radius:50%;background:radial-gradient(circle,var(--c) 0 50%,#ffffffd9 51% 56%,transparent 57%),repeating-conic-gradient(var(--ink) 0 22deg,var(--c) 22deg 60deg);box-shadow:0 2px 0 #0007,0 3px 5px #0006}
-.v50{--c:var(--c50)}.v100{--c:var(--c100)}.v10{--c:var(--c10)}
-.pile{display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-end;gap:4px;min-height:30px}
-.pile div{position:relative;width:26px}.pile .chip{--d:26px;position:absolute;left:0}
-.fly{position:absolute;left:0;top:0;z-index:5;pointer-events:none;--d:30px}
-/* piatto al centro, comandi fermi sotto */
-#pot{position:absolute;z-index:1;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center}
-#hub{position:absolute;right:0;bottom:0;display:flex;flex-direction:column;justify-content:center;padding:0 16px}
-.cards:has(.vela) i{width:18px;height:26px}
-.cards i.vela{margin-left:9px;outline:2px solid var(--hot);outline-offset:1px}
-.cards i.on.back{background:repeating-linear-gradient(45deg,#a33 0 3px,#d9b9a8 3px 5px);border:2px solid var(--ink)}
-.sum{font-size:clamp(34px,10vw,44px);font-weight:800;line-height:1.05;letter-spacing:-.02em;white-space:nowrap;margin-bottom:6px}
-.lbl{font-size:15px;color:#d5ead9;margin-top:5px}
-.cards{display:flex;justify-content:center;gap:4px}
-.cards i{width:22px;height:31px;border-radius:4px;border:1.5px dashed #ffffff59}
-.cards i.on{border:0;background:var(--ink);box-shadow:0 2px 4px #0007}
-.ctl{display:grid;gap:9px;width:100%;max-width:420px;margin:auto}
-.ctl h2{font-size:20px;text-align:center;overflow-wrap:anywhere}.ctl p{text-align:center;font-size:15px;color:#d5ead9}
-.row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
-.tap{display:flex;justify-content:space-evenly;gap:6px}
-.tap button{--c:var(--c25);flex:0 1 60px;aspect-ratio:1;min-height:0;padding:0;border-radius:50%;font-size:17px;font-weight:800;color:#fff;background:radial-gradient(circle,var(--c) 0 56%,#ffffffd9 57% 60%,transparent 61%),repeating-conic-gradient(var(--ink) 0 22deg,var(--c) 22deg 60deg);box-shadow:0 4px 0 #0008,0 7px 12px #0006}
-.tap .v50{--c:var(--c50)}.tap .v100{--c:var(--c100)}.tap .v10{--c:var(--c10)}.tap .all{background:var(--hot);color:var(--dark);font-size:15px;line-height:1.05}
-.hot{background:var(--hot);color:var(--dark)}.cream{background:var(--ink);color:var(--dark)}
-.row .x{flex:0 0 72px}.row .cream{flex-grow:1.25}
-.ctl .tip{font-size:14px;color:var(--dim)}
-.hint{min-height:50px;display:grid;place-items:center}
-/* fogli */
-dialog{border:0;padding:0;margin:auto auto 0;width:100%;max-width:560px;max-height:90dvh;background:#2a2019;color:var(--ink);border-radius:22px 22px 0 0}
-dialog::backdrop{background:#000a}
-.sheet{padding:10px 18px calc(24px + env(safe-area-inset-bottom))}
-.sheet header{display:flex;align-items:center}.sheet header h2{flex:1;font-size:22px}
-.sheet h3{font-size:16px;margin:24px 0 8px}
-.sheet table{width:100%;border-collapse:collapse}.sheet th{font-size:14px;font-weight:500;color:var(--dim)}
-.sheet td,.sheet th{padding:10px 0;text-align:right}.sheet td:first-child,.sheet th:first-child{text-align:left;overflow-wrap:anywhere}
-.sheet tr+tr td{border-top:1px solid #ffffff1f}
-.sheet input{background:#120d09;border:0;border-radius:14px;min-height:48px;padding:0 12px;width:100%;-webkit-user-select:text;user-select:text}
-.sheet button{background:#46362a}.sheet .row{margin-top:8px}.sheet .row button{font-size:15px;padding:0 4px}
-.sheet [aria-pressed=true]{background:var(--ink);color:var(--dark)}
-.sheet .who4{flex-wrap:wrap}.sheet .who4 button{flex:1 1 40%}.who4 button:first-child{flex-basis:100%}
-#online{position:absolute;right:4px;bottom:4px;z-index:3;width:66px;min-height:44px;display:grid;place-items:center;text-align:center;font-size:13px;line-height:1.1;color:var(--dim)}
-.sheet .quiet{background:none;color:var(--dim)}
-.log{color:var(--dim);font-size:15px;list-style:none;padding:0}.log li{padding:4px 0}
-.note{color:var(--dim);font-size:15px}
-#toast{position:fixed;inset:auto;left:50%;top:50%;transform:translate(-50%,-50%);width:max-content;max-width:290px;text-align:center;background:var(--ink);color:var(--dark);padding:14px 18px;border-radius:16px;font-weight:700;border:0;box-shadow:0 10px 40px #000a}
-</style></head><body>
-<div id="probe"></div>
-<div id="stage"><div id="table"><div id="rail"></div>
-<button class="corner" style="left:4px;top:4px" id="openConti">Conti</button><button class="corner" style="right:4px;top:4px" id="openTav">Tavolo</button><button class="corner" style="left:4px;bottom:4px" id="undo">Annulla</button>
-<div id="online"></div><div id="pot"></div><div id="seats"></div></div>
-<div id="hub"></div></div>
-<dialog id="conti" aria-label="Conti"></dialog><dialog id="tav" aria-label="Tavolo"></dialog>
-<div id="toast" popover="manual" role="status"></div>
-<script>
 const $=q=>document.querySelector(q);
 const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const eur=x=>(x/100).toLocaleString('it-IT',{minimumFractionDigits:x%100?2:0,maximumFractionDigits:2})+'\u00a0€';
 const signed=x=>(x>0?'+':x<0?'−':'')+eur(Math.abs(x));
 const cls=x=>x>0?'up':x<0?'down':'';
 const names=ids=>ids.map(id=>esc(P(id).name)).join(' e ');
-let S=null,add=0,step=0,wins=[],busy=false,naming,resetArmed=false,tid,pos={},W=0,H=0; // W e H: misure del tavolo
-const code=location.pathname.split('/')[2],api='/api/'+code;
+let S=null,add=0,step=0,wins=[],naming,resetArmed=false,tid,pos={},W=0,H=0; // W e H: misure del tavolo
+const code=location.hash.slice(1);
+let room,changed=0;
 const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
-let me=store.get('io:'+code,0); // chi usa questo telefono, 0 = nessuno
+let me=store.get('psf:io:'+code,0); // chi usa questo telefono, 0 = nessuno
 let listed='';
 function remember(){ // per ritrovare il tavolo dalla pagina iniziale
   const names=S.players.map(p=>p.name);if(listed===names.join())return;listed=names.join();
-  store.set('tavoli',[{code,names,t:Date.now()},...store.get('tavoli',[]).filter(t=>t.code!==code)].slice(0,12))}
+  store.set('psf:tavoli',[{code,names,t:Date.now()},...store.get('psf:tavoli',[]).filter(t=>t.code!==code)].slice(0,12))}
 async function invite(){
-  const url=location.origin+'/t/'+code;
+  const url=location.href;
   if(navigator.share)try{await navigator.share({title:'Tavolo da poker',url});return}catch(e){if(e.name==='AbortError')return}
   try{await navigator.clipboard.writeText(url);toast('Link copiato: incollalo nel gruppo')}catch{toast(url)}}
-const by=Math.random().toString(36).slice(2);
-let sending=false,again=false;
 const P=id=>S.players.find(p=>p.id===id);
 
 function toast(t){const e=$('#toast');e.textContent=t;try{e.hidePopover()}catch{}e.showPopover();clearTimeout(tid);tid=setTimeout(()=>e.hidePopover(),2600)}
 function newStep(){add=0;step=0;wins=S.pots.map(p=>p.eligible.length===1?[...p.eligible]:[]);skipSingles()}
 function skipSingles(){while(step<S.pots.length&&S.pots[step].eligible.length===1)step++}
 /* Le fiche toccate e i vincitori scelti si vedono subito su tutti i telefoni. */
-async function share(){
-  render();if(sending){again=true;return}sending=true;
-  do{again=false;await fetch(api+'/bozza',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({rev:S.rev,draft:{add,step,wins,by}})}).catch(()=>{})}while(again);
-  sending=false}
+function share(){render();room.share({add,step,wins})}
 function useDraft(d){
-  if(!d||d.by===by||(S.pots.length&&d.wins.length!==S.pots.length))return;
+  if(!d||(S.pots.length&&d.wins.length!==S.pots.length))return;
   if(S.legal)add=Math.min(d.add,S.legal.maxTo-S.hand.current);
   if(S.pots.length){step=Math.min(d.step,S.pots.length-1);wins=d.wins.map(w=>[...w])}}
 function take(next){
-  if(S&&next.version!==S.version){location.reload();return}
-  if(S&&next.rev<S.rev&&next.seq<=S.seq)return;
-  if(S&&next.rev===S.rev){S.online=next.online;S.seq=next.seq;const k=JSON.stringify([add,step,wins]);useDraft(next.draft);if(k!==JSON.stringify([add,step,wins]))render();showOnline();return}
+  if(!next)return;
+  if(S&&next.id===S.id){
+    S.online=next.online;S.linked=next.linked;const k=JSON.stringify([add,step,wins]);
+    if(next.draft&&next.draft!==S.draft){S.draft=next.draft;useDraft(next.draft)}
+    if(k!==JSON.stringify([add,step,wins]))render();showOnline();return}
   const old=S;S=next;newStep();useDraft(next.draft);resetArmed=false;render();if(old&&next.rev===old.rev+1)animate(old)}
 async function act(action){
   if(action.type!=='rename')await naming;
-  if(busy)return false;busy=true;
-  try{const r=await fetch(api+'/mossa',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({rev:S.rev,action})});
-    const j=await r.json();
-    if(r.ok){take(j);return true}
-    if(r.status===409){take(j);toast('Il tavolo era già cambiato: riprova')}else toast(j.error||'Qualcosa è andato storto');
-  }catch{toast('Collegamento perso: riprova')}finally{busy=false}
-  return false}
+  const free=['rename','undo'].includes(action.type);
+  if(!free&&Date.now()-changed<350)return false; // doppio tocco, o un altro telefono ha appena giocato
+  try{room.act(action);if(!free)changed=Date.now();return true}catch(e){toast(e.message);return false}}
 
 /* Tutto resta dritto: tavolo sopra e comandi sotto, oppure affiancati se il telefono è girato. */
 function layout(){
@@ -179,7 +77,7 @@ function seat(p,q){
   const tag=can||ask?'button':'div';
   return `<${tag} data-seat="${p.id}" class="seat ${q.low?'low':''} ${turn?'turn':''} ${gone?'gone':''} ${can||ask?'can':''} ${won?'won':''}" ${can?`data-win="${p.id}" aria-pressed="${!!won}"`:ask?`data-first="${p.id}"`:''} style="left:${q.x}px;top:${q.y}px;width:${q.w}px"><span class="name">${esc(p.name)}</span><span class="has">${has}</span><span class="net ${cls(p.net)}">${p.net&&!folded?signed(p.net):''}</span>${p.id===(h?S.dealer:S.nextUp)?'<b class="d" title="Mazziere">D</b>':''}${bet}${re}</${tag}>`}
 
-function showOnline(){$('#online').textContent=S.online>1?S.online+' telefoni':''}
+function showOnline(){$('#online').textContent=!S.linked?'Mi collego…':S.online>1?S.online+' telefoni':''}
 function render(){
   drag=null;if(!S)return;remember();layout();showOnline();
   const h=S.hand,mine=Math.max(0,S.players.findIndex(p=>p.id===me)),
@@ -303,9 +201,9 @@ document.addEventListener('click',async e=>{
   else if(d.vela)act({type:'vela',on:d.vela==='1'});
   else if(d.ante)act({type:'ante',ante:+d.ante});
   else if(d.sb)act({type:'blinds',sb:+d.sb,bb:+d.bb});
-  else if(d.me){me=+d.me;store.set('io:'+code,me);render()}
+  else if(d.me){me=+d.me;store.set('psf:io:'+code,me);render()}
   else if(b.id==='invite')invite();
-  else if(b.id==='home')location.href='/';
+  else if(b.id==='home')location.href='./';
   else if(b.id==='openConti'){conti();$('#conti').showModal()}
   else if(b.id==='openTav'){resetArmed=false;tav();$('#tav').showModal()}
   else if('close'in d)b.closest('dialog').close();
@@ -316,16 +214,20 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=new Form
   if(await act({type:'add',name:f.get('name')})){document.activeElement?.blur();tav()}});
 addEventListener('resize',render);addEventListener('orientationchange',()=>setTimeout(render,250));
 
-/* Una richiesta resta sempre aperta: il server risponde appena il tavolo cambia. */
-let line=0;
-async function listen(){
-  const mine=++line;let fails=0;
-  while(mine===line){
-    try{const r=await fetch(`${api}/attendi?by=${by}&seq=${S?.seq??0}`,{signal:AbortSignal.timeout(28000)});
-      if(!r.ok)throw 0;const j=await r.json();if(mine!==line)return;fails=0;take(j)}
-    catch{if(mine!==line)return;if(++fails===2)toast('Collegamento perso, riprovo…');await new Promise(r=>setTimeout(r,1200))}}}
 let lock;async function awake(){try{if(!lock||lock.released)lock=await navigator.wakeLock.request('screen')}catch{}}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){listen();awake()}});
+let hid=0;
+document.addEventListener('visibilitychange',()=>{if(document.hidden){hid=Date.now();return}if(Date.now()-hid>3000)room?.wake();awake()});
+addEventListener('online',()=>room?.wake());
+addEventListener('hashchange',()=>location.reload());
 document.addEventListener('pointerdown',awake);
-listen();awake();
-</script></body></html>
+awake();
+const notice=t=>{layout();$('#hub').innerHTML=`<div class="ctl"><h2>${t}</h2><button id="home">Torna all’inizio</button></div>`};
+import('./sync.js').then(({Room,validCode,uid})=>{
+  if(!validCode(code))return notice('Link incompleto: fattelo rimandare');
+  notice('Cerco il tavolo…');
+  setTimeout(()=>{if(!S)notice('Non trovo il tavolo. Chi l’ha creato deve riaprirlo un momento.')},9000);
+  let by,last='';try{sessionStorage.by??=uid();by=sessionStorage.by}catch{} // ricaricando la pagina resto lo stesso telefono
+  room=new Room(code,{by,lost:()=>toast('Avete giocato insieme: vale la mossa dell’altro'),
+    change:v=>{if(v&&last&&v.id!==last&&v.id!==room.mine)changed=Date.now();last=v?.id??'';take(v)}});
+  room.emit();
+}).catch(()=>notice('Questo browser è troppo vecchio: aggiornalo'));

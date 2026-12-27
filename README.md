@@ -1,40 +1,31 @@
 # Poker senza fiche
 
-Le carte le mettete voi, le fiche le tiene il telefono. Si apre dal browser, senza account: tutti quelli che hanno il link vedono lo stesso tavolo in tempo reale.
+**Gioca: https://matteodante.github.io/poker-senza-fiche/**
+
+Le carte le mettete voi, le fiche le tiene il telefono. Crei un tavolo, mandi il link e tutti vedono lo stesso tavolo in tempo reale. Niente account, niente da installare, nessun computer da lasciare acceso.
 
 - Poker all'italiana, Teresina con vela, Texas Hold'em. Si può cambiare gioco senza azzerare i conti.
 - Fiche da 10c, 25c, 50c e 1 €. Entrata e ricariche da 10 €.
-- Piatto, piatti laterali, all-in, conti di ognuno e annulla.
-- Ogni tavolo ha il suo link e resta salvato.
+- Piatto, piatti laterali, all-in, conti di ognuno, chi deve dare quanto a chi, annulla.
+- Quanti tavoli vuoi, ognuno con il suo link.
 
-## Giocare
+## Come funziona
 
-Servono [Node.js](https://nodejs.org) 20 o successivo e `cloudflared` (su Mac: `brew install cloudflared`).
+È una pagina statica. Ogni telefono tiene una copia del tavolo; le mosse passano, cifrate, da quattro relay MQTT pubblici e gratuiti (basta che ne funzioni uno). La chiave sta nel link dopo il `#`, quindi i relay e GitHub non la ricevono.
 
-```sh
-git clone https://github.com/matteodante/poker-senza-fiche.git
-cd poker-senza-fiche
-npm run gioca
-```
+Da sapere:
 
-Compare un indirizzo pubblico: aprilo, crea il tavolo e premi **Manda il link agli altri**. Il computer deve restare acceso finché giocate.
-
-A ogni avvio l'indirizzo cambia, ma i tavoli restano salvati in `dati/`. Per riprenderne uno, metti il vecchio finale `/t/codice` dopo il nuovo indirizzo.
-
-Chi ha il link di un tavolo può vederlo e modificarlo: mandalo solo a chi gioca.
-
-## Indirizzo fisso
-
-`npm start` avvia solo il server, da mettere dietro un tuo dominio o su un hosting con disco persistente.
-
-| Variabile | Predefinito | |
-|---|---|---|
-| `PORT` | `4178` | porta |
-| `HOST` | `127.0.0.1` | `0.0.0.0` per accettare connessioni esterne |
-| `DATA_DIR` | `./dati` | dove salvare i tavoli |
-
-Va avviato un solo processo per cartella dati.
+- Chi ha il link può vedere e modificare il tavolo: mandalo solo a chi gioca.
+- Serve internet su ogni telefono.
+- I relay sono servizi di prova, senza garanzie, e Safari può cancellare i dati di un sito che non apri da una settimana. Va bene per la serata, non come archivio: a fine partita salva i conti con uno screenshot.
 
 ## Codice
 
-Nessuna dipendenza. `engine.js` contiene le regole, `server.js` i tavoli e la sincronizzazione, `public/` le pagine. Test: `npm test`.
+Nessuna dipendenza e nessuna compilazione. `engine.js` contiene le regole, `sync.js` la sincronizzazione, `index.html` e `home.js` la pagina iniziale, `tavolo.html` e `tavolo.js` il tavolo.
+
+```sh
+npm start   # http://localhost:8000, serve python3
+npm test    # serve Node.js 22 o successivo
+```
+
+Per averne una copia tua fai un fork e attiva GitHub Pages sul ramo `main`.

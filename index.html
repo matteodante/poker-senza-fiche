@@ -1,7 +1,9 @@
 <!doctype html>
 <html lang="it"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; connect-src wss:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#17110d"><link rel="icon" href="/icon.png"><link rel="apple-touch-icon" href="/icon.png">
+<meta name="theme-color" content="#17110d"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">
 <meta property="og:title" content="Poker senza fiche"><meta property="og:description" content="Le carte le mettete voi, le fiche le tiene il telefono.">
 <title>Poker senza fiche</title>
 <style>
@@ -35,24 +37,4 @@ button:disabled{opacity:.5}:focus-visible{outline:3px solid var(--ink);outline-o
 <button class="hot">Crea il tavolo</button><p id="msg" role="alert"></p></form></section>
 <section class="old" id="old" hidden><h2>I tuoi tavoli</h2><div id="list"></div></section>
 </main>
-<script>
-const $=q=>document.querySelector(q),read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
-let mode='italiana';
-if(location.pathname!=='/')$('#msg').textContent='Questo tavolo non esiste: controlla il link, oppure creane uno nuovo.';
-function field(v=''){
-  const n=$('#names').children.length;if(n>=8)return;const i=document.createElement('input');
-  i.value=v;i.maxLength=18;i.autocomplete='off';i.placeholder=i.ariaLabel='Giocatore '+(n+1);$('#names').append(i);$('#more').hidden=n>=7;return i}
-const last=read('nomi',[]);(last.length>1?last:['','','','']).forEach(v=>field(v));
-$('#more').onclick=()=>field().focus();
-const pick=m=>{mode=m;document.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m))};
-$('#modes').onclick=e=>e.target.dataset.m&&pick(e.target.dataset.m);pick('italiana');
-$('#f').onsubmit=async e=>{
-  e.preventDefault();const names=[...$('#names').children].map(i=>i.value.trim()).filter(Boolean),b=$('.hot');
-  if(names.length<2){$('#msg').textContent='Scrivi almeno due nomi.';return}
-  b.disabled=true;
-  try{const r=await fetch('/api/tavoli',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({names,mode})}),j=await r.json();
-    if(!r.ok)throw Error(j.error);try{localStorage.setItem('nomi',JSON.stringify(names))}catch{}location.href='/t/'+j.code}
-  catch(x){$('#msg').textContent=x.message||'Non riesco a creare il tavolo.';b.disabled=false}};
-const old=read('tavoli',[]);
-if(old.length){$('#old').hidden=false;for(const t of old){const a=document.createElement('a'),s=document.createElement('small');a.href='/t/'+encodeURIComponent(t.code);a.textContent=t.names.join(', ');s.textContent='Ultima volta: '+new Date(t.t).toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'});a.append(s);$('#list').append(a)}}
-</script></body></html>
+<script src="home.js" type="module"></script></body></html>
