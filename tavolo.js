@@ -188,6 +188,7 @@ function tav(){
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button');
   if(!b){if(e.target.matches('dialog'))e.target.close();return}
+  if(!S&&b.id!=='home')return; // il tavolo non è ancora arrivato
   const d=b.dataset;
   if(d.act){const a={type:d.act};if(d.id)a.id=+d.id;await act(a)}
   else if(d.add){const max=S.legal.maxTo-S.hand.current;add=d.add==='all'?max:Math.min(max,add+ +d.add);share()}
